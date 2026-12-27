@@ -16,9 +16,9 @@ r2d2_sqlite = { version = "0.31.0" }
 # Snapshot testing (uncomment to use)
 # insta = "1.34"
 
-# Benchmarking (uncomment to use)
-# criterion = { version = "0.5", features = ["html_reports"] }
+# Benchmarking (see docs/BENCHMARKS.md); not run in CI.
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 
-# [[bench]]
-# name = "vector_benchmarks"
-# harness = false
+[[bench]]
+name = "vector_benchmarks"
+harness = false

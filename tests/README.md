@@ -274,3 +274,4 @@ These tests are part of the VectorXLite project and follow the same license.
 - [Embedded Core Documentation](../embedded/core/README.md)
 - [Standalone Server Documentation](../standalone/server/README.md)
 - [Distributed Cluster Documentation](../distributed/cluster/README.md)
+- [Benchmarks](../docs/BENCHMARKS.md)
