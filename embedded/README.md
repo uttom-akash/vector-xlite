@@ -273,10 +273,19 @@ let customizer = SqliteConnectionCustomizer::new();
 let customizer = SqliteConnectionCustomizer::with_busy_timeout(30000);
 
 let pool = Pool::builder()
-    .max_size(15)  // Max concurrent connections
+    .max_size(15)
     .connection_customizer(customizer)
     .build(manager)?;
 ```
+
+vectorlite keeps each HNSW index in the memory of the connection that opened
+it, so connections cannot share one index. `VectorXLite::new` therefore takes
+one connection from the pool and runs every operation on it. A `VectorXLite`
+can be shared between threads (for example in an `Arc`), but its calls run one
+at a time. Create one instance per database and share it: separate instances
+have separate indexes. The instance keeps its connection until it is dropped,
+so give the pool at least 2 connections if other code (such as snapshots)
+uses the same pool.
 
 ## Examples
 

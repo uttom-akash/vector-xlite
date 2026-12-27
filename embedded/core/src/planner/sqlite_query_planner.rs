@@ -4,16 +4,13 @@ use crate::planner::query_planner::QueryPlanner;
 use crate::types::{
     CollectionConfig, DeleteCollection, DeletePoint, InsertPoint, QueryPlan, SearchPoint,
 };
-use r2d2::Pool;
-use r2d2_sqlite::SqliteConnectionManager;
+use rusqlite::Connection;
 
-pub(crate) struct SqliteQueryPlanner {
-    conn_pool: Pool<SqliteConnectionManager>,
-}
+pub(crate) struct SqliteQueryPlanner;
 
 impl SqliteQueryPlanner {
-    pub fn new(pool: Pool<SqliteConnectionManager>) -> Box<dyn QueryPlanner> {
-        Box::new(SqliteQueryPlanner { conn_pool: pool })
+    pub fn new() -> Box<dyn QueryPlanner> {
+        Box::new(SqliteQueryPlanner)
     }
 }
 
@@ -59,17 +56,17 @@ impl QueryPlanner for SqliteQueryPlanner {
         Ok(query_plans)
     }
 
-    fn plan_insert_query(&self, create_point: InsertPoint) -> Result<Vec<QueryPlan>, VecXError> {
+    fn plan_insert_query(
+        &self,
+        conn: &Connection,
+        create_point: InsertPoint,
+    ) -> Result<Vec<QueryPlan>, VecXError> {
         let mut query_plans: Vec<QueryPlan> = Vec::new();
 
         let mut payload_insert_query = create_point.payload_insert_query;
         if payload_insert_query.is_none() {
             payload_insert_query = Some(
-                generate_insert_with_defaults(
-                    self.conn_pool.clone(),
-                    create_point.collection_name.as_str(),
-                )
-                .unwrap(),
+                generate_insert_with_defaults(conn, create_point.collection_name.as_str())?,
             );
         }
 
@@ -167,7 +164,11 @@ impl QueryPlanner for SqliteQueryPlanner {
         Ok(query_plans)
     }
 
-    fn plan_search_query(&self, search_point: SearchPoint) -> Result<QueryPlan, VecXError> {
+    fn plan_search_query(
+        &self,
+        conn: &Connection,
+        search_point: SearchPoint,
+    ) -> Result<QueryPlan, VecXError> {
         let vector_json = format!("{:?}", search_point.vector);
         let virtual_table_name = get_vector_table_name(search_point.collection_name.as_str());
 
@@ -189,9 +190,7 @@ impl QueryPlanner for SqliteQueryPlanner {
         }
 
         let payload_query = search_point.payload_search_query.as_ref().unwrap();
-        let payload_selection_count = self
-            .conn_pool
-            .get()?
+        let payload_selection_count = conn
             .query_one(
                 &replace_select_with_count(search_point.payload_search_query.as_ref().unwrap()),
                 (),

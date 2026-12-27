@@ -1,6 +1,5 @@
 use once_cell::sync::Lazy;
-use r2d2::Pool;
-use r2d2_sqlite::SqliteConnectionManager;
+use rusqlite::Connection;
 use regex::Regex;
 
 use crate::error::VecXError;
@@ -108,10 +107,9 @@ struct ColumnInfo {
 ///   INSERT INTO story(title, rating, created_at)
 ///   VALUES(?1, COALESCE(?2, 0.0), datetime('now'));
 pub fn generate_insert_with_defaults(
-    pool: Pool<SqliteConnectionManager>,
+    conn: &Connection,
     table: &str,
 ) -> rusqlite::Result<String, VecXError> {
-    let conn = pool.get()?;
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
     let rows = stmt.query_map([], |row| {
         let name: String = row.get(1)?;
