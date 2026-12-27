@@ -6,7 +6,10 @@ use tonic::{Request, Response, Status};
 use tokio_stream::wrappers::ReceiverStream;
 use vector_xlite::VectorXLite;
 use vector_xlite::snapshot::{SnapshotChunk, SnapshotConfig, SnapshotExporter, SnapshotImporter};
-use vector_xlite::types::{CollectionConfig, DeleteCollection, DeletePoint, InsertPoint, SearchPoint};
+use vector_xlite::error::VecXError;
+use vector_xlite::types::{
+    CollectionConfig, DeleteCollection, DeletePoint, InsertPoint, SearchPoint, UpdatePoint,
+};
 
 pub struct VectorXLiteGrpc {
     vxlite: VectorXLite,
@@ -79,6 +82,25 @@ impl VectorXLitePb for VectorXLiteGrpc {
         Ok(Response::new(pb::DeleteResponsePb {
             success: true,
             message: "Delete operation successful".to_string(),
+        }))
+    }
+
+    async fn update(
+        &self,
+        req: Request<pb::UpdateRequestPb>,
+    ) -> Result<Response<pb::UpdateResponsePb>, Status> {
+        let ur = req.into_inner();
+        let update_point = UpdatePoint::try_from(ur).map_err(|e| Status::invalid_argument(e))?;
+
+        self.vxlite.update(update_point).map_err(|e| match e {
+            VecXError::NotFound(_) => Status::not_found(e.to_string()),
+            VecXError::InvalidQueryError(_) => Status::invalid_argument(e.to_string()),
+            _ => Status::internal(e.to_string()),
+        })?;
+
+        Ok(Response::new(pb::UpdateResponsePb {
+            success: true,
+            message: "Update operation successful".to_string(),
         }))
     }
 

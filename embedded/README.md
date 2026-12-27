@@ -320,11 +320,13 @@ cargo run --release
   - `collection_exists(name)` - Check if a collection exists
   - `insert(point)` - Insert a vector with payload
   - `delete(point)` - Delete a vector from a collection
+  - `update(point)` - Atomically replace the vector and/or payload of an existing id (`NotFound` if the id does not exist)
   - `delete_collection(collection)` - Delete an entire collection
   - `search(query)` - Search for similar vectors
 - **`CollectionConfigBuilder`** - Configure collections
 - **`InsertPoint`** - Insert operations
 - **`SearchPoint`** - Search operations
+- **`UpdatePoint`** - Update operations
 - **`DistanceFunction`** - Similarity metrics (Cosine, L2, IP)
 
 ### Full documentation

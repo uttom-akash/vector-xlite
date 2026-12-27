@@ -1,8 +1,9 @@
 use crate::error::VecXError;
 use crate::helper::*;
-use crate::planner::query_planner::QueryPlanner;
+use crate::planner::query_planner::{QueryPlanner, UpdateQueryPlan, VectorUpdatePlan};
 use crate::types::{
     CollectionConfig, DeleteCollection, DeletePoint, InsertPoint, QueryPlan, SearchPoint,
+    UpdatePoint,
 };
 use rusqlite::Connection;
 
@@ -133,6 +134,64 @@ impl QueryPlanner for SqliteQueryPlanner {
         });
 
         Ok(query_plans)
+    }
+
+    /// Plans replacing the vector and/or payload of an existing id.
+    ///
+    /// The payload is replaced by deleting the row and running the user's
+    /// INSERT with the id injected as rowid, the same way insert does.
+    fn plan_update_query(
+        &self,
+        conn: &Connection,
+        update_point: UpdatePoint,
+    ) -> Result<UpdateQueryPlan, VecXError> {
+        let collection_name = update_point.collection_name.as_str();
+        let id = update_point.id;
+
+        // Fail early with a clear error if the collection does not exist.
+        let table_count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [collection_name],
+            |row| row.get(0),
+        )?;
+        if table_count == 0 {
+            return Err(VecXError::NotFound(format!(
+                "collection '{collection_name}' does not exist"
+            )));
+        }
+
+        let mut payload_plans = Vec::new();
+        if let Some(payload_insert_query) = update_point.payload_insert_query.as_deref() {
+            payload_plans.push(QueryPlan {
+                sql: format!("DELETE FROM {collection_name} WHERE rowid = ?"),
+                params: vec![Box::new(id)],
+                post_process: None,
+            });
+            payload_plans.push(QueryPlan {
+                sql: inject_rowid(payload_insert_query, id),
+                params: vec![],
+                post_process: None,
+            });
+        }
+
+        let virtual_table_name = get_vector_table_name(collection_name);
+        let vector = update_point.vector.map(|vector| VectorUpdatePlan {
+            select_old_sql: format!(
+                "SELECT vector_to_json(vector_embedding) FROM {virtual_table_name} WHERE rowid = ?1"
+            ),
+            update_sql: format!(
+                "UPDATE {virtual_table_name} SET vector_embedding = vector_from_json(?1) WHERE rowid = ?2"
+            ),
+            new_vector_json: format!("{:?}", vector),
+            dimension: vector.len(),
+        });
+
+        Ok(UpdateQueryPlan {
+            id,
+            exists_sql: format!("SELECT COUNT(*) FROM {collection_name} WHERE rowid = ?1"),
+            payload_plans,
+            vector,
+        })
     }
 
     fn plan_delete_collection_query(

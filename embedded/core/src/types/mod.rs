@@ -5,6 +5,7 @@ pub mod enums;
 pub mod insert_point;
 pub mod query_plan;
 pub mod search_point;
+pub mod update_point;
 
 pub use collection_config::*;
 pub use delete_collection::*;
@@ -13,3 +14,4 @@ pub use enums::*;
 pub use insert_point::*;
 pub use query_plan::*;
 pub use search_point::*;
+pub use update_point::*;

@@ -8,6 +8,8 @@ pub enum VecXError {
     InvalidQueryError(String),
     DataParsingError(String),
     IoError(String),
+    /// The requested record does not exist.
+    NotFound(String),
     Other(String),
 }
 
@@ -19,6 +21,7 @@ impl fmt::Display for VecXError {
             VecXError::InvalidQueryError(s) => write!(f, "invalid query error: {}", s),
             VecXError::DataParsingError(s) => write!(f, "data parsing error: {}", s),
             VecXError::IoError(s) => write!(f, "io error: {}", s),
+            VecXError::NotFound(s) => write!(f, "not found: {}", s),
             VecXError::Other(s) => write!(f, "error: {}", s),
         }
     }

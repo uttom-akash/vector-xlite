@@ -11,6 +11,7 @@ service VectorXLitePB {
   rpc Search(SearchPointPB) returns (SearchResponsePB);
   rpc CollectionExists(CollectionExistsRequestPB) returns (CollectionExistsResponsePB);
   rpc Delete(DeleteRequestPB) returns (DeleteResponsePB);
+  rpc Update(UpdateRequestPB) returns (UpdateResponsePB);
   rpc DeleteCollection(DeleteCollectionRequestPB) returns (DeleteResponsePB);
 
   // Snapshot operations for Raft FSM integration
@@ -45,6 +46,21 @@ message SearchPointPB {
 message DeleteRequestPB {
   string collection_name = 1;
   int64 id = 2;
+}
+
+// Replaces the vector and/or payload of an existing id. An empty vector or an
+// empty payload_insert_query leaves that part unchanged; at least one must be set.
+// Fails with NOT_FOUND if the collection or the id does not exist.
+message UpdateRequestPB {
+  string collection_name = 1;
+  int64 id = 2;
+  repeated float vector = 3;
+  string payload_insert_query = 4;
+}
+
+message UpdateResponsePB {
+  bool success = 1;
+  string message = 2;
 }
 
 message DeleteCollectionRequestPB {
