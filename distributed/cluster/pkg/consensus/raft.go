@@ -11,6 +11,7 @@ import (
 
 	"github.com/hashicorp/raft"
 	raftboltdb "github.com/hashicorp/raft-boltdb/v2"
+	"github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/telemetry"
 	client "github.com/uttom-akash/vector-xlite/standalone/clients/go/client"
 )
 
@@ -33,7 +34,7 @@ func NewRaftNode(id, bindAddr, vectorAddr, dataDir string, isInitial bool) (*VxR
 	config.LocalID = raft.ServerID(id)
 
 	ctx := context.Background()
-	vectorClient, err := client.NewClient(ctx, vectorAddr, 5*time.Second)
+	vectorClient, err := client.NewClientWithOptions(ctx, vectorAddr, 5*time.Second, telemetry.ClientDialOption())
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to VectorXLite at %s: %w", vectorAddr, err)
 	}

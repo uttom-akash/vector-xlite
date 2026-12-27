@@ -20,9 +20,19 @@ type Client struct {
 // NewClient dials the server address and returns a Client.
 // Uses insecure transport for local testing; update for production.
 func NewClient(ctx context.Context, addr string, dialTimeout time.Duration) (*Client, error) {
+	return NewClientWithOptions(ctx, addr, dialTimeout)
+}
+
+// NewClientWithOptions is like NewClient but appends extra dial options,
+// for example a stats handler for tracing or a custom dialer.
+func NewClientWithOptions(ctx context.Context, addr string, dialTimeout time.Duration, opts ...grpc.DialOption) (*Client, error) {
 	ctxDial, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	conn, err := grpc.DialContext(ctxDial, addr, grpc.WithTransportCredentials(insecure.NewCredentials()), grpc.WithBlock())
+	dialOpts := append([]grpc.DialOption{
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithBlock(),
+	}, opts...)
+	conn, err := grpc.DialContext(ctxDial, addr, dialOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("dial grpc: %w", err)
 	}

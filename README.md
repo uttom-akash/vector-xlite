@@ -380,6 +380,7 @@ cargo test -p vector_xlite_tests --release
 - **[Distributed Mode Guide](distributed/)** - Cluster deployment *(coming soon)*
 - **[API Reference](https://docs.rs/vector_xlite)** - Full API documentation
 - **[Architecture](docs/architecture.md)** - System design *(coming soon)*
+- **[Tracing](docs/TRACING.md)** - Trace requests with OpenTelemetry and Jaeger
 
 ---
 

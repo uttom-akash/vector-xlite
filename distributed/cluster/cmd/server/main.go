@@ -17,6 +17,7 @@ import (
 	"github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/consensus"
 	"github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/pb"
 	"github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/server"
+	"github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/telemetry"
 	"google.golang.org/grpc"
 )
 
@@ -48,6 +49,21 @@ func main() {
 	log.Printf("  VectorXLite address: %s", *vectorAddr)
 	log.Printf("  Data directory: %s/%s", *dataDir, *nodeID)
 	log.Printf("  Bootstrap: %v", *bootstrap)
+
+	// Tracing is off unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
+	shutdownTracing, err := telemetry.Init(context.Background(), "vectorxlite-cluster")
+	if err != nil {
+		log.Printf("Tracing disabled: %v", err)
+	} else if telemetry.Enabled() {
+		log.Printf("  OpenTelemetry tracing enabled (OTLP)")
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTracing(ctx); err != nil {
+			log.Printf("Tracing shutdown error: %v", err)
+		}
+	}()
 
 	// Create data directory
 	nodeDataDir := filepath.Join(*dataDir, *nodeID)
@@ -212,6 +228,7 @@ func main() {
 
 	// Create gRPC server with interceptors
 	grpcServer := grpc.NewServer(
+		telemetry.ServerOption(),
 		grpc.ChainUnaryInterceptor(
 			leaderInterceptor.Unary(),
 			loggingInterceptor.Unary(),

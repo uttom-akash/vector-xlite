@@ -6,7 +6,8 @@ use std::env;
 use tonic::transport::Server;
 use vector_xlite::customizer::SqliteConnectionCustomizer;
 use vector_xlite_grpc::{
-    proto::vector_x_lite_pb_server::VectorXLitePbServer, vector_xlite_grpc::VectorXLiteGrpc,
+    proto::vector_x_lite_pb_server::VectorXLitePbServer, telemetry,
+    vector_xlite_grpc::VectorXLiteGrpc,
 };
 
 #[derive(Parser, Debug)]
@@ -23,6 +24,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     dotenv().ok();
 
     let args = Args::parse();
+
+    // Off unless OTEL_EXPORTER_OTLP_ENDPOINT is set; flushes spans on drop.
+    let telemetry_guard = telemetry::init();
+    if telemetry_guard.is_enabled() {
+        println!("OpenTelemetry tracing enabled (OTLP)");
+    }
 
     let manager = SqliteConnectionManager::memory();
 
