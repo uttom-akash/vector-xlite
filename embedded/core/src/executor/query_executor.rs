@@ -1,6 +1,6 @@
 use rusqlite::Connection;
 
-use crate::{error::VecXError, types::QueryPlan};
+use crate::{error::VecXError, planner::UpdateQueryPlan, types::QueryPlan};
 
 pub(crate) trait QueryExecutor: Send + Sync {
     fn execute_create_collection_query(
@@ -17,6 +17,11 @@ pub(crate) trait QueryExecutor: Send + Sync {
         &self,
         conn: &mut Connection,
         query_plans: Vec<QueryPlan>,
+    ) -> Result<(), VecXError>;
+    fn execute_update_query(
+        &self,
+        conn: &mut Connection,
+        update_plan: UpdateQueryPlan,
     ) -> Result<(), VecXError>;
     fn execute_delete_collection_query(
         &self,

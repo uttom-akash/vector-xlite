@@ -145,6 +145,25 @@ impl VectorXLite {
             .execute_delete_query(&mut conn, delete_query_plan)
     }
 
+    /// Replaces the vector and/or the payload of an existing record.
+    ///
+    /// The update is atomic across the payload table and the HNSW index: if
+    /// any step fails, the old vector and payload stay.
+    ///
+    /// # Errors
+    ///
+    /// * [`VecXError::NotFound`] if the collection or the id does not exist.
+    ///   Nothing is changed; the record is not created.
+    /// * [`VecXError::InvalidQueryError`] if the vector has the wrong dimension.
+    /// * [`VecXError::SqlError`] if the payload query or the vector update fails.
+    pub fn update(&self, update_point: UpdatePoint) -> Result<(), VecXError> {
+        let mut conn = self.connection();
+        let update_plan = self.query_planner.plan_update_query(&conn, update_point)?;
+
+        self.query_executor
+            .execute_update_query(&mut conn, update_plan)
+    }
+
     pub fn delete_collection(&self, delete_collection: DeleteCollection) -> Result<(), VecXError> {
         let delete_query_plan = self
             .query_planner

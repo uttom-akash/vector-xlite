@@ -1,10 +1,11 @@
 use crate::proto::{
     CollectionConfigPb, DeleteCollectionRequestPb, DeleteRequestPb, InsertPointPb, SearchPointPb,
+    UpdateRequestPb,
 };
 use std::convert::TryFrom;
 use vector_xlite::types::{
     CollectionConfig, CollectionConfigBuilder, DeleteCollection, DeletePoint, DistanceFunction,
-    InsertPoint, SearchPoint,
+    InsertPoint, SearchPoint, UpdatePoint,
 };
 
 impl TryFrom<CollectionConfigPb> for CollectionConfig {
@@ -65,6 +66,27 @@ impl TryFrom<DeleteRequestPb> for DeletePoint {
             .id(pb.id as u64)
             .build()
             .map_err(|e| e.to_string())
+    }
+}
+
+impl TryFrom<UpdateRequestPb> for UpdatePoint {
+    type Error = String;
+    fn try_from(pb: UpdateRequestPb) -> Result<Self, Self::Error> {
+        if pb.id < 0 {
+            return Err(format!("id must not be negative: {}", pb.id));
+        }
+
+        let mut b = UpdatePoint::builder()
+            .collection_name(&pb.collection_name)
+            .id(pb.id as u64);
+
+        if !pb.vector.is_empty() {
+            b = b.vector(pb.vector);
+        }
+        if !pb.payload_insert_query.is_empty() {
+            b = b.payload_insert_query(&pb.payload_insert_query);
+        }
+        b.build()
     }
 }
 
