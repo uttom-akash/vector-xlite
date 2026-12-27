@@ -201,6 +201,27 @@ import "github.com/your-org/vectorxlite-go-client/client"
 client, _ := client.NewVectorXLiteClient("localhost:50051")
 ```
 
+**Storage.** The server keeps its data on disk:
+
+| Variable | Flag | Default | Contents |
+|---|---|---|---|
+| `SQLITE_PATH` | `--sqlite-path` | `./data/vectorxlite.db` | SQLite database (plus `-wal`/`-shm` files) |
+| `INDEX_PATH` | `--index-path` | `./data/indexes` | HNSW index files, one `<collection>.idx` per collection |
+
+The server assigns each collection its own index file, so leave `index_file_path` empty when creating a collection. Run each server with its own paths.
+
+HNSW indexes are written to disk when the server shuts down cleanly (Ctrl-C or SIGTERM, which `docker stop` sends). If the process is killed (`kill -9`, `docker kill`, out of memory), vectors inserted since it started are missing from the index after restart, although their rows remain in SQLite.
+
+**Docker.** Build from the repository root and mount a volume on `/data`:
+
+```bash
+docker build -f standalone/server/Dockerfile -t vector-xlite-server .
+docker run -d --name vxlite -p 50051:50051 -v vxlite-data:/data vector-xlite-server
+
+# Restarting or recreating the container keeps the data in the volume
+docker stop -t 30 vxlite && docker start vxlite
+```
+
 [**Full Guide →**](standalone/) *(Coming soon)*
 
 ### Distributed Mode

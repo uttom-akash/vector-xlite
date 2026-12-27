@@ -74,9 +74,18 @@ def start_vector_servers(root_dir: Path, cluster_dir: Path) -> list[int]:
             continue
 
         console.print(f"  Starting VectorXLite server {i} on port {port}...")
+        # Each node needs its own database and index directory: nodes sharing
+        # files would overwrite each other's HNSW indexes.
+        # The port stays the last argument (run_cargo_build names the log after it).
+        node_data_dir = server_dir / "data" / f"node{i}"
         process = run_cargo_build(
             server_dir,
-            ["--", "--port", str(port)]
+            [
+                "--",
+                "--sqlite-path", str(node_data_dir / "vectorxlite.db"),
+                "--index-path", str(node_data_dir / "indexes"),
+                "--port", str(port),
+            ]
         )
         pids.append(process.pid)
         console.print(f"    Node{i} VectorXLite started with PID: {process.pid}")

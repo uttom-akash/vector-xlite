@@ -17,14 +17,21 @@ impl TryFrom<CollectionConfigPb> for CollectionConfig {
             other => return Err(format!("unknown distance: {}", other)),
         };
 
-        CollectionConfigBuilder::default()
+        let mut b = CollectionConfigBuilder::default()
             .collection_name(&pb.collection_name)
             .distance(distance)
-            .vector_dimension(pb.vector_dimension as u16)
-            .payload_table_schema(&pb.payload_table_schema)
-            .index_file_path(pb.index_file_path)
-            .build()
-            .map_err(|e| e.to_string())
+            .vector_dimension(pb.vector_dimension as u16);
+
+        // proto3 sends unset strings as "": treat them as "not given" so the
+        // builder applies its defaults instead of using empty SQL / paths.
+        if !pb.payload_table_schema.trim().is_empty() {
+            b = b.payload_table_schema(&pb.payload_table_schema);
+        }
+        if !pb.index_file_path.trim().is_empty() {
+            b = b.index_file_path(pb.index_file_path);
+        }
+
+        b.build().map_err(|e| e.to_string())
     }
 }
 
@@ -264,5 +271,36 @@ impl From<ImportResult> for ImportSnapshotResponsePb {
             bytes_restored: result.bytes_restored,
             files_restored: result.files_restored,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pb_config(schema: &str, index_file_path: &str) -> CollectionConfigPb {
+        CollectionConfigPb {
+            collection_name: "items".to_string(),
+            distance: "cosine".to_string(),
+            vector_dimension: 3,
+            payload_table_schema: schema.to_string(),
+            index_file_path: index_file_path.to_string(),
+        }
+    }
+
+    #[test]
+    fn empty_strings_are_treated_as_unset() {
+        let cfg = CollectionConfig::try_from(pb_config("", "")).unwrap();
+        assert_eq!(cfg.index_file_path, None);
+        let schema = cfg.payload_table_schema.unwrap();
+        assert!(schema.contains("create table items"), "{schema}");
+    }
+
+    #[test]
+    fn given_strings_are_kept() {
+        let schema = "create table items (rowid integer primary key, name text)";
+        let cfg = CollectionConfig::try_from(pb_config(schema, "/data/indexes/items.idx")).unwrap();
+        assert_eq!(cfg.index_file_path.as_deref(), Some("/data/indexes/items.idx"));
+        assert_eq!(cfg.payload_table_schema.as_deref(), Some(schema));
     }
 }
