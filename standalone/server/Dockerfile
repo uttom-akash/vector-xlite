@@ -1,57 +1,58 @@
+# Build from the repository root (the server depends on ../../embedded/core
+# and ../../proto):
+#
+#   docker build -f standalone/server/Dockerfile -t vector-xlite-server .
+#   docker run -d --name vxlite -p 50051:50051 -v vxlite-data:/data vector-xlite-server
+#
+# The SQLite database and the HNSW index files live in /data. Mount a volume
+# there to keep them when the container is recreated.
+
 # ============================
 # Stage 1: Build
 # ============================
-FROM rust:1.91 as builder
+# Same Debian release as the runtime image, so glibc and libsqlite3 match
+FROM rust:1.91-bookworm AS builder
 
-# Install build dependencies
+# protoc is needed by build.rs to compile the gRPC definitions
 RUN apt-get update && \
     apt-get install -y --no-install-recommends protobuf-compiler && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy and compile protobuf definitions
-WORKDIR /app/grpc_proto
-COPY ./grpc_proto .
+WORKDIR /app
 
-# Set up Rust project workspace
-WORKDIR /app/vxlite
+# Cargo workspace: every member listed in the root Cargo.toml must be present
+COPY Cargo.toml Cargo.lock ./
+COPY proto ./proto
+COPY embedded ./embedded
+COPY tests/embedded ./tests/embedded
+COPY standalone/server ./standalone/server
 
-# Copy Cargo files first (for caching dependencies)
-COPY ./vector_xlite_grpc_server/Cargo.toml ./vector_xlite_grpc_server/Cargo.lock ./
-
-# Create a dummy main.rs so dependencies can build
-RUN mkdir src && echo "fn main(){}" > src/main.rs
-
-# Build dependencies
-RUN cargo build --release
-RUN rm -f target/release/deps/my_rust_app*
-
-# Copy actual project source
-COPY ./vector_xlite_grpc_server/. .
-
-# Build final optimized binary
-RUN cargo build --release --locked
+RUN cargo build --release -p vector_xlite_grpc
 
 # ============================
 # Stage 2: Runtime
 # ============================
 FROM debian:bookworm-slim
 
-# Install SQLite runtime dependency
+# rusqlite links the system SQLite (no "bundled" feature)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libsqlite3-0 && \
     rm -rf /var/lib/apt/lists/*
 
+WORKDIR /app
 
-WORKDIR /root/
+COPY --from=builder /app/target/release/vector_xlite_grpc /usr/local/bin/vector_xlite_grpc
 
-# Copy binary from builder stage
-COPY --from=builder  /app/vxlite/target/release/vector_xlite_grpc .
+ENV GRPC_ADDR=0.0.0.0:50051 \
+    SQLITE_PATH=/data/vectorxlite.db \
+    INDEX_PATH=/data/indexes
 
-# Configure environment variables
-ENV GRPC_ADDR=0.0.0.0:50051
+# Database, WAL files and index files. Keep the whole directory on one volume.
+VOLUME ["/data"]
 
-# Expose gRPC port
 EXPOSE 50051
 
-# Run the gRPC server
-CMD ["./vector_xlite_grpc"]
+# Exec form: the server is PID 1 and receives the SIGTERM sent by
+# `docker stop`, which it needs to save the HNSW indexes before exiting.
+# Allow it enough time with `docker stop -t <seconds>` for large indexes.
+CMD ["vector_xlite_grpc"]

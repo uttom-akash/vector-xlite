@@ -2,38 +2,115 @@ use crate::conversions::*;
 use crate::proto::{self as pb, vector_x_lite_pb_server::VectorXLitePb};
 use r2d2::Pool;
 use r2d2_sqlite::SqliteConnectionManager;
+use std::path::{Path, PathBuf};
 use tonic::{Request, Response, Status};
 use tokio_stream::wrappers::ReceiverStream;
 use vector_xlite::VectorXLite;
 use vector_xlite::snapshot::{SnapshotChunk, SnapshotConfig, SnapshotExporter, SnapshotImporter};
 use vector_xlite::types::{CollectionConfig, DeleteCollection, DeletePoint, InsertPoint, SearchPoint};
 
+/// Prefix vector_xlite gives a collection's vectorlite table
+/// (`VECTOR_TABLE_PREFIX` in vector_xlite, which is crate-private).
+const VECTOR_TABLE_PREFIX: &str = "vt_vector_";
+
 pub struct VectorXLiteGrpc {
     vxlite: VectorXLite,
     pool: Pool<SqliteConnectionManager>,
     index_file_paths: Vec<String>,
+    index_dir: PathBuf,
 }
 
 impl VectorXLiteGrpc {
-    pub fn new(connection_pool: Pool<SqliteConnectionManager>) -> Self {
-        let inner = VectorXLite::new(connection_pool.clone()).expect("failed to setup vector db.");
-
-        VectorXLiteGrpc {
-            vxlite: inner,
-            pool: connection_pool,
-            index_file_paths: Vec::new(),
-        }
+    /// Creates the service. Each collection's HNSW index is stored in
+    /// `index_dir/<collection name in lowercase>.idx`.
+    pub fn new(connection_pool: Pool<SqliteConnectionManager>, index_dir: PathBuf) -> Self {
+        Self::with_index_paths(connection_pool, index_dir, Vec::new())
     }
 
     /// Creates a new VectorXLiteGrpc with specified index file paths for snapshot restore.
-    pub fn with_index_paths(connection_pool: Pool<SqliteConnectionManager>, index_paths: Vec<String>) -> Self {
+    pub fn with_index_paths(
+        connection_pool: Pool<SqliteConnectionManager>,
+        index_dir: PathBuf,
+        index_paths: Vec<String>,
+    ) -> Self {
         let inner = VectorXLite::new(connection_pool.clone()).expect("failed to setup vector db.");
 
         VectorXLiteGrpc {
             vxlite: inner,
             pool: connection_pool,
             index_file_paths: index_paths,
+            index_dir,
         }
+    }
+
+    /// The index file the server assigns to `collection_name`.
+    ///
+    /// SQLite table names are case-insensitive, so two collections can never
+    /// differ only by case; lowercasing keeps one file per collection on
+    /// case-sensitive and case-insensitive file systems alike.
+    fn index_file_for(&self, collection_name: &str) -> PathBuf {
+        index_file_path(&self.index_dir, collection_name)
+    }
+
+    /// `CREATE` statements of all vectorlite tables in the database.
+    fn vector_table_sqls(&self) -> Result<Vec<(String, String)>, Status> {
+        // A separate pooled connection only reads sqlite_master here; it never
+        // touches a vectorlite table, so it never loads or writes an index.
+        let conn = self
+            .pool
+            .get()
+            .map_err(|e| Status::internal(e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT name, sql FROM sqlite_master \
+                 WHERE type = 'table' AND sql LIKE '%vectorlite%'",
+            )
+            .map_err(|e| Status::internal(e.to_string()))?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .map_err(|e| Status::internal(e.to_string()))?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| Status::internal(e.to_string()))?;
+        Ok(rows)
+    }
+}
+
+/// `index_dir/<collection name in lowercase>.idx`
+pub fn index_file_path(index_dir: &Path, collection_name: &str) -> PathBuf {
+    index_dir.join(format!("{}.idx", collection_name.to_lowercase()))
+}
+
+/// Accepts only plain SQL identifiers, so a collection name maps to exactly
+/// one index file name and cannot inject anything into the generated SQL.
+pub fn validate_collection_name(name: &str) -> Result<(), String> {
+    let mut chars = name.chars();
+    let valid = match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {
+            chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        }
+        _ => false,
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(format!(
+            "invalid collection name '{}': use letters, digits and '_', not starting with a digit",
+            name
+        ))
+    }
+}
+
+/// Whether a vectorlite `CREATE VIRTUAL TABLE` statement uses `path` as its
+/// index file (the path is the last, unquoted argument).
+fn sql_uses_index_file(sql: &str, path: &str) -> bool {
+    let trimmed = sql.trim_end().trim_end_matches(';').trim_end();
+    match trimmed.strip_suffix(')') {
+        Some(rest) => rest
+            .rsplit(',')
+            .next()
+            .map(|last| last.trim().trim_matches(|c| c == '\'' || c == '"') == path)
+            .unwrap_or(false),
+        None => false,
     }
 }
 
@@ -43,7 +120,59 @@ impl VectorXLitePb for VectorXLiteGrpc {
         &self,
         req: Request<pb::CollectionConfigPb>,
     ) -> Result<Response<pb::EmptyPb>, Status> {
-        let cfg = req.into_inner();
+        let mut cfg = req.into_inner();
+        validate_collection_name(&cfg.collection_name).map_err(Status::invalid_argument)?;
+
+        // The server owns index file placement, so that the index lands in the
+        // persistent INDEX_PATH and no two collections share one file.
+        let index_path = self.index_file_for(&cfg.collection_name);
+        let index_path_str = index_path
+            .to_str()
+            .ok_or_else(|| Status::internal("index path is not valid UTF-8"))?
+            .to_string();
+        if !cfg.index_file_path.is_empty() && cfg.index_file_path != index_path_str {
+            return Err(Status::invalid_argument(format!(
+                "index_file_path is assigned by the server; leave it empty (would be '{}')",
+                index_path_str
+            )));
+        }
+        cfg.index_file_path = index_path_str.clone();
+
+        let exists = self
+            .vxlite
+            .collection_exists(&cfg.collection_name)
+            .map_err(|e| Status::internal(e.to_string()))?;
+        if exists {
+            return Err(Status::already_exists(format!(
+                "collection '{}' already exists",
+                cfg.collection_name
+            )));
+        }
+
+        // Collections created before the server assigned index files may use
+        // any path; never let a new collection share one.
+        if let Some((table, _)) = self
+            .vector_table_sqls()?
+            .into_iter()
+            .find(|(_, sql)| sql_uses_index_file(sql, &index_path_str))
+        {
+            return Err(Status::already_exists(format!(
+                "index file '{}' is already used by table '{}'",
+                index_path_str, table
+            )));
+        }
+
+        // A file left by a collection that no longer exists would be loaded by
+        // vectorlite and bring back its old vectors.
+        if index_path.exists() {
+            std::fs::remove_file(&index_path).map_err(|e| {
+                Status::internal(format!(
+                    "failed to remove stale index file '{}': {}",
+                    index_path_str, e
+                ))
+            })?;
+        }
+
         let cfg = CollectionConfig::try_from(cfg).map_err(|e| Status::invalid_argument(e))?;
 
         self.vxlite
@@ -87,12 +216,36 @@ impl VectorXLitePb for VectorXLiteGrpc {
         req: Request<pb::DeleteCollectionRequestPb>,
     ) -> Result<Response<pb::DeleteResponsePb>, Status> {
         let dcr = req.into_inner();
+        let collection_name = dcr.collection_name.clone();
         let delete_collection =
             DeleteCollection::try_from(dcr).map_err(|e| Status::invalid_argument(e))?;
+
+        // Only remove the server-assigned file, and only if this collection's
+        // vector table really uses it.
+        let index_path = self.index_file_for(&collection_name);
+        let owned_index_file = match index_path.to_str() {
+            Some(path) if validate_collection_name(&collection_name).is_ok() => {
+                let table = format!("{}{}", VECTOR_TABLE_PREFIX, collection_name);
+                self.vector_table_sqls()?.into_iter().any(|(name, sql)| {
+                    name.eq_ignore_ascii_case(&table) && sql_uses_index_file(&sql, path)
+                })
+            }
+            _ => false,
+        };
 
         self.vxlite
             .delete_collection(delete_collection)
             .map_err(|e| Status::internal(e.to_string()))?;
+
+        if owned_index_file && index_path.exists() {
+            std::fs::remove_file(&index_path).map_err(|e| {
+                Status::internal(format!(
+                    "collection deleted, but failed to remove index file '{}': {}",
+                    index_path.display(),
+                    e
+                ))
+            })?;
+        }
 
         Ok(Response::new(pb::DeleteResponsePb {
             success: true,
@@ -213,5 +366,37 @@ impl VectorXLitePb for VectorXLiteGrpc {
             .map_err(|e| Status::internal(e.to_string()))?;
 
         Ok(Response::new(result.into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collection_names_must_be_identifiers() {
+        assert!(validate_collection_name("items").is_ok());
+        assert!(validate_collection_name("_Items_2").is_ok());
+        for bad in ["", "2items", "my items", "a/b", "a,b", "../x", "a.b", "a)"] {
+            assert!(validate_collection_name(bad).is_err(), "{bad:?} accepted");
+        }
+    }
+
+    #[test]
+    fn each_collection_gets_its_own_file() {
+        let dir = Path::new("/data/indexes");
+        assert_eq!(index_file_path(dir, "Items"), dir.join("items.idx"));
+        assert_ne!(index_file_path(dir, "a"), index_file_path(dir, "b"));
+    }
+
+    #[test]
+    fn detects_index_file_in_create_sql() {
+        let sql = "CREATE VIRTUAL TABLE vt_vector_a USING vectorlite(vector_embedding float32[3] cosine, hnsw(max_elements=100000) , /data/indexes/a.idx)";
+        assert!(sql_uses_index_file(sql, "/data/indexes/a.idx"));
+        assert!(!sql_uses_index_file(sql, "/data/indexes/b.idx"));
+        assert!(!sql_uses_index_file(sql, "a.idx"));
+
+        let no_file = "CREATE VIRTUAL TABLE vt_vector_a USING vectorlite(vector_embedding float32[3] cosine, hnsw(max_elements=100000))";
+        assert!(!sql_uses_index_file(no_file, "/data/indexes/a.idx"));
     }
 }

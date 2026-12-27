@@ -4,3 +4,4 @@ vector_xlite/target
 vector_xlite_tests/target
 targetvector_xlite_grpc/target
 target
+standalone/server/data/
