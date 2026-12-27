@@ -608,6 +608,8 @@ Each system gets its own top-level directory with servers, clients, and document
 
 ## Observability for Distributed Clusters
 
+> The step-by-step implementation plan, which starts with tracing (#44), is in [design/observability.md](design/observability.md).
+
 Observability is **critical** for distributed systems, especially for a Raft-based cluster like vector_xlite_proxy. Proper instrumentation enables you to:
 - Debug consensus issues across nodes
 - Monitor cluster health and performance in real-time
