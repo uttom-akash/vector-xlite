@@ -299,6 +299,14 @@ cargo test --release
 cargo test -p vector_xlite_tests --release
 ```
 
+### Run Benchmarks
+
+```bash
+cargo bench -p vector_xlite_tests --bench vector_benchmarks
+```
+
+See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the dataset matrix, metrics and the Go client benchmarks.
+
 ---
 
 ## Architecture
