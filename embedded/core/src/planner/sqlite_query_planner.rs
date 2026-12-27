@@ -189,21 +189,26 @@ impl QueryPlanner for SqliteQueryPlanner {
             });
         }
 
-        let payload_query = search_point.payload_search_query.as_ref().unwrap();
-        let payload_selection_count = conn
-            .query_one(
-                &replace_select_with_count(search_point.payload_search_query.as_ref().unwrap()),
-                (),
-                |row| {
-                    let count: i64 = row.get(0)?;
-                    Ok(count)
-                },
-            )
-            .unwrap_or(0);
+        let user_payload_query = search_point.payload_search_query.as_ref().unwrap();
+
+        // The payload query is joined with the vector table on rowid. It does not have to
+        // select rowid itself, so add a hidden rowid column to join on. This fails with a
+        // clear error for queries whose rows cannot be mapped to vector ids (GROUP BY, ...).
+        let payload_query =
+            inject_hidden_rowid(user_payload_query, search_point.collection_name.as_str())?;
+
+        // The joins below use a unary plus on the vector side. Without it SQLite may use the join
+        // as a second rowid constraint on the vector table, which accepts only one (seen with a
+        // payload filter such as "where rowid = 5").
+        let payload_selection_count: i64 = conn.query_one(
+            &replace_select_with_count(user_payload_query),
+            (),
+            |row| row.get(0),
+        )?;
 
         // --- Case 2: Selective payload (< 10k rows) ---
         if payload_selection_count < 10_000 {
-            let payload_query_ids = replace_select_with_row_ids(payload_query);
+            let payload_query_ids = replace_select_with_row_ids(user_payload_query);
 
             let sql = format!(
                 "SELECT vt.rowid, vt.distance, pt.*
@@ -214,7 +219,7 @@ impl QueryPlanner for SqliteQueryPlanner {
                  AND vt_inner.rowid in ({payload_query_ids})
              ) AS vt
              INNER JOIN ({payload_query}) AS pt
-                 ON vt.rowid = pt.rowid
+                 ON +vt.rowid = pt.{SEARCH_ROWID_ALIAS}
              ORDER BY vt.distance LIMIT ?2",
                 payload_query_ids = payload_query_ids,
                 vt_table_name = virtual_table_name,
@@ -224,7 +229,7 @@ impl QueryPlanner for SqliteQueryPlanner {
             return Ok(QueryPlan {
                 sql,
                 params: vec![Box::new(vector_json), Box::new(search_point.top_k)],
-                post_process: Some(Box::new(parse_row_to_map)),
+                post_process: Some(Box::new(parse_search_row_to_map)),
             });
         }
 
@@ -237,7 +242,7 @@ impl QueryPlanner for SqliteQueryPlanner {
              WHERE knn_search(vt_inner.vector_embedding, knn_param(vector_from_json(?1), ?2))
          ) AS vt
          INNER JOIN ({payload_query}) AS pt
-             ON vt.rowid = pt.rowid
+             ON +vt.rowid = pt.{SEARCH_ROWID_ALIAS}
          ORDER BY vt.distance LIMIT ?3",
             vt_table_name = virtual_table_name,
             payload_query = payload_query,
@@ -250,7 +255,7 @@ impl QueryPlanner for SqliteQueryPlanner {
                 Box::new(10 * search_point.top_k),
                 Box::new(search_point.top_k),
             ],
-            post_process: Some(Box::new(parse_row_to_map)),
+            post_process: Some(Box::new(parse_search_row_to_map)),
         })
     }
 
