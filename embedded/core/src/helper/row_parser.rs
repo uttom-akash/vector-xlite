@@ -21,3 +21,10 @@ pub fn parse_row_to_map(row: &Row) -> Result<HashMap<String, String>> {
     }
     Ok(map)
 }
+/// Convert a search result row into a map, dropping the internal join column
+/// (`SEARCH_ROWID_ALIAS`) that the planner adds to payload search queries.
+pub fn parse_search_row_to_map(row: &Row) -> Result<HashMap<String, String>> {
+    let mut map = parse_row_to_map(row)?;
+    map.remove(super::sql_helper::SEARCH_ROWID_ALIAS);
+    Ok(map)
+}
