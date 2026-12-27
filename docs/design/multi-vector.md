@@ -215,8 +215,11 @@ message SearchResultItemPB { ... ; repeated NamedDistancePB distances = 4; }   /
 ```
 
 The old `vector` fields keep meaning "the default vector", so old clients behave exactly as before.
-A server that does not understand a request with only `vectors` set gets an empty `vector` and
-fails today's validation ("Vector must be provided."), which is a safe failure.
+A server that does not understand a request with only `vectors` set sees an empty `vector`.
+Today's builders do not reject that (`conversions.rs` passes `Some(vec![])`, so the
+"Vector must be provided." check does not fire). The request would only fail later, inside vectorlite,
+on the dimension mismatch. Step 4 should add an explicit "vector must not be empty" check so the
+failure is clear.
 `standalone/server/src/conversions.rs`, the Go `types` and `client` packages, and
 `distributed/cluster/pkg/consensus/commands.go` (add `vectors map[string][]float32` to `InsertPayload`
 and `CreateCollectionPayload`) are updated to match. Raft log entries already written lack the new
