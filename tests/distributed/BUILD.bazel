@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+# gazelle:prefix github.com/uttom-akash/vector-xlite/tests/distributed
+
+# These tests talk to a three-node cluster on localhost:5002, 5012 and 5022, which they do not
+# start. So "bazel test //..." leaves them out; with the servers up, run them by name:
+#
+#     bazel test //tests/distributed:distributed_test
+go_test(
+    name = "distributed_test",
+    srcs = ["integration_test.go"],
+    tags = ["manual"],
+    deps = [
+        "//distributed/cluster/pkg/client",
+        "//distributed/cluster/pkg/pb",
+    ],
+)

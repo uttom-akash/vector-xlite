@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "server",
+    srcs = [
+        "interceptor.go",
+        "server.go",
+    ],
+    importpath = "github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/server",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//distributed/cluster/pkg/pb",
+        "@com_github_hashicorp_raft//:raft",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//metadata",
+        "@org_golang_google_grpc//status",
+    ],
+)

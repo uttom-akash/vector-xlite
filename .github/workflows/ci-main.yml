@@ -17,6 +17,9 @@ jobs:
   build_go_proejects:
     uses: ./.github/workflows/ci-go.yml
 
+  build_with_bazel:
+    uses: ./.github/workflows/ci-bazel.yml
+
   publish_rust_crates:
     needs: build_rust_projects
     uses: ./.github/workflows/ci-crate-publish.yml

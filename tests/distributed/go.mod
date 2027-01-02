@@ -1,13 +1,16 @@
 module github.com/uttom-akash/vector-xlite/tests/distributed
 
-go 1.22
+go 1.25.4
 
 replace github.com/uttom-akash/vector-xlite/distributed/cluster => ../../distributed/cluster
 
 require github.com/uttom-akash/vector-xlite/distributed/cluster v0.0.0-00010101000000-000000000000
 
 require (
-	github.com/hashicorp/raft v1.7.1 // indirect
-	google.golang.org/grpc v1.69.2 // indirect
-	google.golang.org/protobuf v1.35.2 // indirect
+	golang.org/x/net v0.46.1-0.20251013234738-63d1a5100f82 // indirect
+	golang.org/x/sys v0.37.0 // indirect
+	golang.org/x/text v0.30.0 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20251022142026-3a174f9686a8 // indirect
+	google.golang.org/grpc v1.77.0 // indirect
+	google.golang.org/protobuf v1.36.10 // indirect
 )

@@ -1,0 +1,35 @@
+name: Build and Test with Bazel
+
+on:
+  workflow_call:
+
+jobs:
+  bazel:
+    name: Build and Test with Bazel
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # The runner's "bazel" is Bazelisk, which takes the version from .bazelversion.
+      - name: Keep Bazel's downloads and outputs between runs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: bazel-${{ runner.os }}-${{ hashFiles('.bazelversion', 'MODULE.bazel.lock', 'Cargo.lock', 'go.work', '**/go.sum') }}
+          restore-keys: bazel-${{ runner.os }}-
+
+      - name: Build everything, Rust and Go
+        run: bazel build //...
+
+      # The Go tests need running servers and are tagged manual, so they only get built here.
+      - name: Build the Go integration tests
+        run: bazel build //tests/standalone:standalone_test //tests/distributed:distributed_test
+
+      # //embedded/core:vector_xlite_test is left out until the fix of test_extract_index_path
+      # (pull request 55) is on main. Then this becomes "bazel test //...".
+      - name: Run the tests
+        run: bazel test //... -- -//embedded/core:vector_xlite_test

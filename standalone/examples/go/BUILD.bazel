@@ -1,0 +1,20 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+# gazelle:prefix github.com/uttom-akash/go_examples
+
+go_library(
+    name = "go_examples_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/uttom-akash/go_examples",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//standalone/clients/go/client",
+        "//standalone/clients/go/types",
+    ],
+)
+
+go_binary(
+    name = "go",
+    embed = [":go_examples_lib"],
+    visibility = ["//visibility:public"],
+)

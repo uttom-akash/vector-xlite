@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_test")
+
+# gazelle:prefix github.com/uttom-akash/vector-xlite/tests/standalone
+
+# These tests talk to the gRPC server on localhost:50051, which they do not
+# start. So "bazel test //..." leaves them out; with the servers up, run them by name:
+#
+#     bazel test //tests/standalone:standalone_test
+go_test(
+    name = "standalone_test",
+    srcs = ["integration_test.go"],
+    tags = ["manual"],
+    deps = [
+        "//standalone/clients/go/client",
+        "//standalone/clients/go/types",
+    ],
+)

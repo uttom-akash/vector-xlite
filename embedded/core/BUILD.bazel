@@ -1,0 +1,20 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+exports_files(["Cargo.toml"])
+
+rust_library(
+    name = "vector_xlite",
+    srcs = glob(["src/**/*.rs"]),
+    # The SQLite extension, which the library carries inside itself.
+    compile_data = glob(["assets/*"]),
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True),
+)
+
+# The tests inside the library's own source files.
+rust_test(
+    name = "vector_xlite_test",
+    crate = ":vector_xlite",
+    deps = all_crate_deps(normal_dev = True),
+)

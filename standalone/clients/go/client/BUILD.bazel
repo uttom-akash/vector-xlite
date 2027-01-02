@@ -1,0 +1,17 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "client",
+    srcs = [
+        "client.go",
+        "snapshot.go",
+    ],
+    importpath = "github.com/uttom-akash/vector-xlite/standalone/clients/go/client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//standalone/clients/go/pb",
+        "//standalone/clients/go/types",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//credentials/insecure",
+    ],
+)
