@@ -242,7 +242,23 @@ fn extract_index_path(sql: &str) -> Option<String> {
     let sql_lower = sql.to_lowercase();
     let using_pos = sql_lower.find("using vectorlite(")?;
     let start = using_pos + "using vectorlite(".len();
-    let end = sql[start..].find(')')? + start;
+    // Find the ')' that closes `vectorlite(`, skipping nested parens such as hnsw(...)
+    let mut depth = 1usize;
+    let mut end = None;
+    for (i, c) in sql[start..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(start + i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let end = end?;
     let args = &sql[start..end];
 
     // Split by comma and take the last non-empty argument that looks like a path
