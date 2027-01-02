@@ -1,0 +1,2 @@
+# The gRPC server is built with Cargo. Bazel only reads its Cargo.toml, as part of the workspace.
+exports_files(["Cargo.toml"])

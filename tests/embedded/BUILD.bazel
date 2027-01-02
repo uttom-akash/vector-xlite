@@ -1,0 +1,18 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+
+exports_files(["Cargo.toml"])
+
+# One test program for each file in tests/, as Cargo makes them. All of them share tests/common.
+[
+    rust_test(
+        name = file.removeprefix("tests/").removesuffix(".rs"),
+        srcs = [file] + glob(["tests/common/**/*.rs"]),
+        crate_root = file,
+        deps = ["//embedded/core:vector_xlite"] + all_crate_deps(
+            normal = True,
+            normal_dev = True,
+        ),
+    )
+    for file in glob(["tests/*.rs"])
+]

@@ -1,0 +1,2 @@
+# A failing test prints its output.
+test --test_output=errors
