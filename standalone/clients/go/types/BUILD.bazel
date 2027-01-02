@@ -1,0 +1,15 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "types",
+    srcs = [
+        "collection_config.go",
+        "distance_func.go",
+        "insert_point.go",
+        "search_point.go",
+        "search_result.go",
+        "snapshot.go",
+    ],
+    importpath = "github.com/uttom-akash/vector-xlite/standalone/clients/go/types",
+    visibility = ["//visibility:public"],
+)

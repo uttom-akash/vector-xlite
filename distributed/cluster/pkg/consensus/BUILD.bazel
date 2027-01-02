@@ -1,0 +1,18 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "consensus",
+    srcs = [
+        "commands.go",
+        "fsm.go",
+        "raft.go",
+    ],
+    importpath = "github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/consensus",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//standalone/clients/go/client",
+        "//standalone/clients/go/types",
+        "@com_github_hashicorp_raft//:raft",
+        "@com_github_hashicorp_raft_boltdb_v2//:raft-boltdb",
+    ],
+)

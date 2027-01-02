@@ -1,0 +1,19 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "client",
+    srcs = [
+        "client.go",
+        "interceptor.go",
+    ],
+    importpath = "github.com/uttom-akash/vector-xlite/distributed/cluster/pkg/client",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//distributed/cluster/pkg/pb",
+        "@org_golang_google_grpc//:grpc",
+        "@org_golang_google_grpc//codes",
+        "@org_golang_google_grpc//credentials/insecure",
+        "@org_golang_google_grpc//metadata",
+        "@org_golang_google_grpc//status",
+    ],
+)

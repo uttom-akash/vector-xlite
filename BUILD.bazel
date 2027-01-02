@@ -1,4 +1,15 @@
+load("@gazelle//:def.bzl", "gazelle")
+
 exports_files([
     "Cargo.lock",
     "Cargo.toml",
+    "go.work",
 ])
+
+# Writes the BUILD.bazel files of the Go code again, after Go files or imports change:
+#
+#     bazel run //:gazelle
+#
+# The .pb.go files are checked in, so Gazelle makes no rules for the .proto files.
+# gazelle:proto disable_global
+gazelle(name = "gazelle")

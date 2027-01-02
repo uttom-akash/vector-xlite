@@ -1,0 +1,10 @@
+// Every Go module of the repository. Bazel reads the modules and their versions from here.
+go 1.25.4
+
+use (
+	./distributed/cluster
+	./standalone/clients/go
+	./standalone/examples/go
+	./tests/distributed
+	./tests/standalone
+)
